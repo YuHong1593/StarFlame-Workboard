@@ -2184,6 +2184,7 @@ onBeforeUnmount(() => {
   stopStatus?.()
   stopLatency?.()
   // 不断开实时连接：连接由全局持有，供其它页面与后台指令使用
+  window.removeEventListener('resize', syncIsMobile)
   window.removeEventListener('beforeinstallprompt', onBeforeInstall)
   window.removeEventListener('pageshow', onPageShow)
   setOfflineNotify(null)
