@@ -626,6 +626,7 @@ import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
 import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
+import { requestRedraw } from '@/lib/glassScene'
 import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
@@ -2264,6 +2265,12 @@ onMounted(async () => {
     handleFreshNotices()
     void refreshAttendance()
   }, FALLBACK_INTERVAL)
+})
+
+// 数据/日期变化后卡片会被重排，但单卡尺寸可能没变（ResizeObserver 收不到），
+// 这里主动请求一次重绘，避免玻璃折射停在旧位置
+watch([() => board.data, () => board.date], () => {
+  requestRedraw()
 })
 
 onBeforeUnmount(() => {

@@ -156,7 +156,10 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
   }
   img.onerror = () => {
     sceneStatus.value = 'wallpaper-cors'
-    console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败）')
+    // 拿不到纹理就必须真正回退（卡片改用逐卡路径），否则共享画布画不出东西、
+    // 而卡片又是 decorOnly，玻璃会整个消失
+    sceneFailed.value = true
+    console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败），回退逐卡折射')
   }
   img.src = url
   textureImages.set(url, img)
@@ -223,7 +226,8 @@ function buildBackdrop(ratio: number): boolean {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flatCanvas)
   } catch (error) {
     sceneStatus.value = 'wallpaper-tainted'
-    console.warn('[glass-scene] 背景纹理上传失败', error)
+    sceneFailed.value = true
+    console.warn('[glass-scene] 背景纹理上传失败，回退逐卡折射', error)
     return false
   }
   currentRatio = ratio
@@ -249,7 +253,11 @@ function ensureBackdrop(): boolean {
   if (!gl) return false
   const node = glassBackdrop.value
   if (!node || !node.complete || !node.naturalWidth) return false
-  if (backdropKey === backdropKeyFor(currentRatio)) return true
+  if (backdropKey === backdropKeyFor(currentRatio)) {
+    // 缓存命中也可能还没升到设备像素（首帧是先按 1 倍建的），这里补一次升级检查
+    scheduleUpgrade()
+    return true
+  }
   if (!buildBackdrop(1)) return false
   scheduleUpgrade()
   return true
@@ -289,8 +297,8 @@ function drawInner(): void {
     return
   }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
-  if (!ensureBackdrop()) return
-  const cfg = liquidGlassConfig.value
+  // 必须先确定 dpr 再建纹理：buildBackdrop 会按 dpr 决定是否排分辨率升级，
+  // 若此刻 dpr 还是初始值 1，升级会被判成「不需要」而永远停在 1 倍纹理
   const cssW = window.innerWidth
   const cssH = window.innerHeight
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
@@ -299,6 +307,8 @@ function drawInner(): void {
     canvas.width = Math.max(1, Math.round(cssW * dpr))
     canvas.height = Math.max(1, Math.round(cssH * dpr))
   }
+  if (!ensureBackdrop()) return
+  const cfg = liquidGlassConfig.value
   // viewport 覆盖整块画布，具体每张卡用 scissor 裁
   gl.viewport(0, 0, canvas.width, canvas.height)
   gl.clearColor(0, 0, 0, 0)
@@ -318,7 +328,7 @@ function drawInner(): void {
     const rect = item.el.getBoundingClientRect()
     if (!rect.width || !rect.height) continue
     if (rect.bottom <= 0 || rect.top >= cssH || rect.right <= 0 || rect.left >= cssW) continue
-    // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
+    // 先切到 1 号单元再建贴图，否则新纹理绑到 0 号会把背景纹理顶掉（灰卡片）
     gl.activeTexture(gl.TEXTURE1)
     const mapTex = ensureMapTexture(rect.width, rect.height, cfg.distortionScale, cfg.edgeBend)
     if (!mapTex) continue
@@ -382,6 +392,11 @@ function schedule(): void {
 function markDirty(): void {
   dirty = true
   schedule()
+}
+
+/** 供组件在布局变化（卡片尺寸/内容更新）后请求重绘 */
+export function requestRedraw(): void {
+  markDirty()
 }
 
 function buildProgram(): boolean {
