@@ -14,17 +14,6 @@
    开关：lib/cardTheme.ts 往 <html> 挂 .ct-liquid（卡片主题 = 液态玻璃时）。
    ============================================================ */
 
-/* 滚动降级用的静态底。这套变量原本只在 html.ct-glass（毛玻璃主题）下定义，
-   液态玻璃主题里没有——直接引用会变成无效值、降级时卡片全透明，
-   所以这里按同一组数值补一份，深色跟随 v-theme--dark（可能挂在 <html> 或 .v-application 上）。 */
-html.ct-liquid {
-  --glass-bg-static: rgba(255, 255, 255, 0.74);
-}
-
-html.ct-liquid:is(.v-theme--dark, :has(.v-theme--dark)) {
-  --glass-bg-static: rgba(42, 42, 42, 0.66);
-}
-
 html.ct-liquid .has-glass {
   background: transparent !important;
   border-color: transparent !important;
@@ -79,17 +68,7 @@ html.ct-liquid .sf-glass-pill > .v-btn.act-full {
   border-color: transparent !important;
 }
 
-/* ---------- 滚动中临时降级 ----------
-   .glass-surface--svg 的折射层是 backdrop-filter: url(#filter)，滤镜链里是
-   3 次 feDisplacementMap + 色差矩阵 + 高斯模糊；首页一屏二十多层玻璃，
-   每一帧都要对每一层重新采样整块背景再跑一遍滤镜，滚动时掉到 20fps 上下。
-   滚动进行时（html.sf-scrolling，由 lib/scrollPerf.ts 维护）换成静态半透明底，
-   停手 140ms 后自动摘掉类名恢复实时折射——静止时的质感完全不变。 */
-html.ct-liquid.sf-scrolling .glass-surface--svg {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background: var(--glass-bg-static) !important;
-}
+/* 液态玻璃不做滚动降级：滚动过程中保持实时折射（毛玻璃主题同样不做降级） */
 
 /* ---------------- 胶囊 ---------------- */
 
